@@ -19,18 +19,6 @@ struct hashEntry
     struct hashEntry *next;
 };
 
-int hashFunction(int key);
-int insertHash(int key, struct node *newnode);
-struct node *findNode(int key);
-void addToHead(struct node *newnode);
-void deleteNode(struct node *target);
-void moveToHead(struct node *target);
-void removeHash(int key);
-void createCache(int newCapacity);
-void put(int key, char data[]);
-char *get(int key);
-void freeCache();
-
 struct LRUCache
 {
     struct hashEntry *hashMap[TABLE_SIZE];
@@ -42,6 +30,18 @@ struct LRUCache
     int capacity;
     int cacheCreated;
 };
+
+int hashFunction(int key);
+int insertHash(int key, struct node *newnode);
+struct node *findNode(int key);
+void addToHead(struct node *newnode);
+void deleteNode(struct node *target);
+void moveToHead(struct node *target);
+void removeHash(int key);
+void createCache(int newCapacity);
+void put(int key, char data[]);
+char *get(int key);
+void freeCache();
 
 struct LRUCache cache = {0};
 
