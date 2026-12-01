@@ -2,11 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 #define TABLE_SIZE 2003
+#define DATA_SIZE 100
+#define MAX_CAPACITY 1000
 
 struct node
 {
     int key;
-    char data[100];
+    char data[DATA_SIZE];
     struct node *prev;
     struct node *next;
 };
@@ -26,20 +28,27 @@ void moveToHead(struct node *target);
 void removeHash(int key);
 void createCache(int newCapacity);
 void put(int key, char data[]);
-void get(int key);
+char *get(int key);
 void freeCache();
 
-struct hashEntry *hashMap[TABLE_SIZE] = {NULL};
-struct node *head = NULL;
-struct node *tail = NULL;
-int capacityCount = 0;
-int capacity = 0;
-int cacheCreated = 0;
+struct LRUCache
+{
+    struct hashEntry *hashMap[TABLE_SIZE];
+
+    struct node *head;
+    struct node *tail;
+
+    int capacityCount;
+    int capacity;
+    int cacheCreated;
+};
+
+struct LRUCache cache = {0};
 
 int main()
 {
     char command[20];
-    char data[100];
+    char data[DATA_SIZE];
     int key;
     int newCapacity;
 
@@ -83,15 +92,35 @@ int main()
         }
         else if (strcmp(command, "put") == 0)
         {
-            scanf("%d", &key);
-            scanf("%99s", data);
+            if (scanf("%d", &key) != 1)
+            {
+                break;
+            }
+
+            if (scanf("%99s", data) != 1)
+            {
+                break;
+            }
 
             put(key, data);
         }
         else if (strcmp(command, "get") == 0)
         {
-            scanf("%d", &key);
-            get(key);
+            if (scanf("%d", &key) != 1)
+            {
+                break;
+            }
+
+            char *result = get(key);
+
+            if (result != NULL)
+            {
+                printf("%s\n", result);
+            }
+            else
+            {
+                printf("NULL\n");
+            }
         }
         else if (strcmp(command, "exit") == 0)
         {
@@ -120,15 +149,15 @@ int insertHash(int key, struct node *newnode)
     }
 
     newEntry->node = newnode;
-    newEntry->next = hashMap[index];
-    hashMap[index] = newEntry;
+    newEntry->next = cache.hashMap[index];
+    cache.hashMap[index] = newEntry;
     return 1;
 }
 
 struct node *findNode(int key)
 {
     int index = hashFunction(key);
-    struct hashEntry *temp = hashMap[index];
+    struct hashEntry *temp = cache.hashMap[index];
     while (temp != NULL)
     {
         if (temp->node->key == key)
@@ -142,19 +171,19 @@ struct node *findNode(int key)
 
 void addToHead(struct node *newnode)
 {
-    if (head == NULL)
+    if (cache.head == NULL)
     {
         newnode->prev = NULL;
         newnode->next = NULL;
-        head = newnode;
-        tail = newnode;
+        cache.head = newnode;
+        cache.tail = newnode;
     }
     else
     {
-        head->prev = newnode;
+        cache.head->prev = newnode;
         newnode->prev = NULL;
-        newnode->next = head;
-        head = newnode;
+        newnode->next = cache.head;
+        cache.head = newnode;
     }
 }
 
@@ -162,7 +191,7 @@ void deleteNode(struct node *target)
 {
     if (target->prev == NULL)
     {
-        head = target->next;
+        cache.head = target->next;
     }
     else
     {
@@ -171,7 +200,7 @@ void deleteNode(struct node *target)
 
     if (target->next == NULL)
     {
-        tail = target->prev;
+        cache.tail = target->prev;
     }
     else
     {
@@ -183,7 +212,7 @@ void deleteNode(struct node *target)
 
 void moveToHead(struct node *target)
 {
-    if (head == target)
+    if (cache.head == target)
     {
         return;
     }
@@ -194,7 +223,7 @@ void moveToHead(struct node *target)
 void removeHash(int key)
 {
     int index = hashFunction(key);
-    struct hashEntry *temp = hashMap[index];
+    struct hashEntry *temp = cache.hashMap[index];
     struct hashEntry *prev = NULL;
 
     while (temp != NULL)
@@ -203,7 +232,7 @@ void removeHash(int key)
         {
             if (prev == NULL)
             {
-                hashMap[index] = temp->next;
+                cache.hashMap[index] = temp->next;
             }
             else
             {
@@ -219,26 +248,26 @@ void removeHash(int key)
 
 void createCache(int newCapacity)
 {
-    if (cacheCreated)
+    if (cache.cacheCreated)
     {
         printf("Cache already created\n");
         return;
     }
 
-    if (newCapacity <= 0)
+    if (newCapacity <= 0 || newCapacity > MAX_CAPACITY)
     {
-        printf("Invalid Capacity\n");
+        printf("Invalid Capacity! Capacity must be between 1 and 1000.\n");
         return;
     }
 
-    capacity = newCapacity;
-    cacheCreated = 1;
-    printf("Cache created successfully! Capacity: %d\n", capacity);
+    cache.capacity = newCapacity;
+    cache.cacheCreated = 1;
+    printf("Cache created successfully! Capacity: %d\n", cache.capacity);
 }
 
 void put(int key, char data[])
 {
-    if (!cacheCreated)
+    if (!cache.cacheCreated)
     {
         printf("Please create cache first\n");
         return;
@@ -253,18 +282,6 @@ void put(int key, char data[])
     }
     else
     {
-        if (capacityCount >= capacity)
-        {
-            struct node *oldTail = tail;
-            int oldKey = oldTail->key;
-
-            deleteNode(oldTail);
-            removeHash(oldKey);
-
-            free(oldTail);
-            capacityCount--;
-        }
-
         struct node *newnode = malloc(sizeof(struct node));
 
         if (newnode == NULL)
@@ -279,43 +296,51 @@ void put(int key, char data[])
         newnode->prev = NULL;
         newnode->next = NULL;
 
-        if (insertHash(key, newnode))
-        {
-            addToHead(newnode);
-            capacityCount++;
-        }
-        else
+        if (!insertHash(key, newnode))
         {
             free(newnode);
             printf("Memory allocation failed\n");
+            return;
         }
+
+        if (cache.capacityCount >= cache.capacity)
+        {
+            struct node *oldTail = cache.tail;
+            int oldKey = oldTail->key;
+
+            deleteNode(oldTail);
+            removeHash(oldKey);
+
+            free(oldTail);
+            cache.capacityCount--;
+        }
+
+        addToHead(newnode);
+        cache.capacityCount++;
     }
 }
 
-void get(int key)
+char *get(int key)
 {
-    if (!cacheCreated)
+    if (!cache.cacheCreated)
     {
-        printf("Please create cache first\n");
-        return;
+        return NULL;
     }
 
     struct node *result = findNode(key);
 
     if (result != NULL)
     {
-        printf("%s\n", result->data);
         moveToHead(result);
+        return result->data;
     }
-    else
-    {
-        printf("NULL\n");
-    }
+
+    return NULL;
 }
 
 void freeCache()
 {
-    struct node *temp = head;
+    struct node *temp = cache.head;
 
     while (temp != NULL)
     {
@@ -326,7 +351,7 @@ void freeCache()
 
     for (int i = 0; i < TABLE_SIZE; i++)
     {
-        struct hashEntry *entry = hashMap[i];
+        struct hashEntry *entry = cache.hashMap[i];
 
         while (entry != NULL)
         {
@@ -335,10 +360,12 @@ void freeCache()
             entry = nextEntry;
         }
 
-        hashMap[i] = NULL;
+        cache.hashMap[i] = NULL;
     }
 
-    head = NULL;
-    tail = NULL;
-    capacityCount = 0;
+    cache.head = NULL;
+    cache.tail = NULL;
+    cache.capacityCount = 0;
+    cache.capacity = 0;
+    cache.cacheCreated = 0;
 }
